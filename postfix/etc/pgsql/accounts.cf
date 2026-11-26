@@ -1,0 +1,6 @@
+hosts    = 127.0.0.1
+user     = mail
+password = ${MAIL_DB_PASSWORD}
+dbname   = mail
+
+query = SELECT 1 FROM accounts WHERE username = '%u' AND domain = '%d' AND active

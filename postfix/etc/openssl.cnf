@@ -1,0 +1,34 @@
+# OpenSSL settings of the Postfix SMTP client (tls_config_name selects one).
+#
+#   postfix_strict:     (default) the Conet TLS settings, with
+#                       ecdsa_secp256r1_sha256 added to the signature
+#                       algorithms because most large providers (Gmail and
+#                       others) use ECDSA P-256 certificates
+#   postfix_compatible: TLS 1.2+ with the Conet TLS 1.3 cipher suites, but any
+#                       signature algorithm, so servers with RSA certificates
+#                       still get an encrypted connection instead of
+#                       Postfix falling back to plaintext
+
+postfix_strict = postfix_strict_init
+postfix_compatible = postfix_compatible_init
+
+[postfix_strict_init]
+ssl_conf = postfix_strict_ssl
+
+[postfix_strict_ssl]
+system_default = postfix_strict_tls
+
+[postfix_strict_tls]
+MinProtocol = TLSv1.2
+Ciphersuites = TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256
+SignatureAlgorithms = ecdsa_secp384r1_sha384:ecdsa_secp256r1_sha256
+
+[postfix_compatible_init]
+ssl_conf = postfix_compatible_ssl
+
+[postfix_compatible_ssl]
+system_default = postfix_compatible_tls
+
+[postfix_compatible_tls]
+MinProtocol = TLSv1.2
+Ciphersuites = TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256

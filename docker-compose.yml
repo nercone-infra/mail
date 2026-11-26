@@ -1,0 +1,167 @@
+x-build: &build
+  context: .
+  args:
+    TRIXIE_PACKAGES_VERSION: ${TRIXIE_PACKAGES_VERSION:-}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-conet: &conet
+  network_mode: service:conet
+  depends_on:
+    conet:
+      condition: service_started
+      restart: true
+
+services:
+  conet:
+    container_name: mail-conet
+    image: ghcr.io/nercone-infra/conet-agent:latest
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    cap_add:
+      - NET_ADMIN
+    dns:
+      - 127.0.0.1
+    dns_opt:
+      - trust-ad
+    volumes:
+      - ./conet:/etc/conet.d:ro
+      - ./data/certs:/etc/certs:ro
+    environment:
+      - CONET_NAME=mail
+      - CONET_PRIVATE_KEY=${CONET_PRIVATE_KEY:?CONET_PRIVATE_KEY is required}
+      - CONET_PRESHARED_KEY=${CONET_PRESHARED_KEY:?CONET_PRESHARED_KEY is required}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/conet-agent", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  cert:
+    <<: *conet
+    container_name: mail-cert
+    image: ghcr.io/nercone-infra/cert-agent:latest
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    volumes:
+      - ./data/certs:/etc/certs
+    environment:
+      - CERT_BUNDLES=conet
+      - CERT_CA_FINGERPRINT=${CERT_CA_FINGERPRINT:-}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/entrypoint", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  postgres:
+    <<: *conet
+    container_name: mail-postgres
+    image: postgres:18-alpine
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - -c
+      - listen_addresses=127.0.0.1
+      - -c
+      - hba_file=/etc/postgres/pg_hba.conf
+      - -c
+      - password_encryption=scram-sha-256
+    volumes:
+      - ./data/postgres:/var/lib/postgresql
+      - ./postgres/initdb.d:/docker-entrypoint-initdb.d:ro
+      - ./postgres/pg_hba.conf:/etc/postgres/pg_hba.conf:ro
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      - MAIL_DB_PASSWORD=${MAIL_DB_PASSWORD:?MAIL_DB_PASSWORD is required}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  schema:
+    <<: *conet
+    container_name: mail-schema
+    image: postgres:18-alpine
+    restart: on-failure
+    logging: *logging
+    entrypoint: ["/bin/sh", "/usr/local/lib/schema/entrypoint.sh"]
+    volumes:
+      - ./schema:/usr/local/lib/schema:ro
+    environment:
+      - PGPASSWORD=${MAIL_DB_PASSWORD:?MAIL_DB_PASSWORD is required}
+
+  postfix:
+    <<: *conet
+    container_name: mail-postfix
+    build:
+      <<: *build
+      target: postfix
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - ./postfix/etc:/etc/postfix.d:ro
+      - ./data/spool:/var/spool/postfix
+    environment:
+      - MAIL_DB_PASSWORD=${MAIL_DB_PASSWORD:?MAIL_DB_PASSWORD is required}
+      - MAIL_RELAYHOST=${MAIL_RELAYHOST:-}
+      - MAIL_OUTBOUND_TLS=${MAIL_OUTBOUND_TLS:-strict}
+
+  dovecot:
+    <<: *conet
+    container_name: mail-dovecot
+    build:
+      <<: *build
+      target: dovecot
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - ./dovecot/etc:/etc/dovecot.d:ro
+      - ./dovecot/sieve:/etc/dovecot-sieve:ro
+      - ./data/vmail:/srv/vmail
+      - rspamd-socket:/run/rspamd
+    environment:
+      - MAIL_DB_PASSWORD=${MAIL_DB_PASSWORD:?MAIL_DB_PASSWORD is required}
+      - RSPAMD_PASSWORD=${RSPAMD_PASSWORD:?RSPAMD_PASSWORD is required}
+
+  rspamd:
+    <<: *conet
+    container_name: mail-rspamd
+    build:
+      <<: *build
+      target: rspamd
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - ./rspamd/etc:/etc/rspamd.d:ro
+      - ./data/rspamd:/var/lib/rspamd
+      - rspamd-socket:/run/rspamd
+    environment:
+      - RSPAMD_PASSWORD=${RSPAMD_PASSWORD:?RSPAMD_PASSWORD is required}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+  redis:
+    <<: *conet
+    container_name: mail-redis
+    image: redis:8-alpine
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ["/bin/sh", "-c", 'exec redis-server --bind 127.0.0.1 --protected-mode yes --save 300 10 --appendonly no --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - ./data/redis:/data
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+volumes:
+  rspamd-socket:
