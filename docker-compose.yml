@@ -151,6 +151,28 @@ services:
       - RSPAMD_PASSWORD=${RSPAMD_PASSWORD:?RSPAMD_PASSWORD is required}
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
 
+  dkim:
+    <<: *conet
+    container_name: mail-dkim
+    build:
+      <<: *build
+      target: dkim
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    volumes:
+      - ./data/rspamd/dkim:/var/lib/rspamd/dkim
+    environment:
+      - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}
+      # Domains signed by rspamd (see rspamd/etc/local.d/dkim_signing.conf)
+      - DKIM_DOMAINS=nercone.dev diamondgotcat.net
+      # Seconds: a new key every 90 days, signing 1 day after its record is
+      # published, the previous key and record removed 7 days after that
+      - DKIM_ROTATE_INTERVAL=7776000
+      - DKIM_PUBLISH_DELAY=86400
+      - DKIM_RETIRE_DELAY=604800
+      - DKIM_CHECK_INTERVAL=3600
+
   redis:
     <<: *conet
     container_name: mail-redis

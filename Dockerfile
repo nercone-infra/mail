@@ -48,3 +48,20 @@ COPY rspamd/entrypoint.sh /usr/local/bin/entrypoint.sh
 STOPSIGNAL SIGTERM
 
 CMD ["/usr/local/bin/entrypoint.sh"]
+
+# Rotates the DKIM keys of rspamd and publishes them in DNS (dkim/dkim.py).
+# It is based on the rspamd image for the same _rspamd user.
+FROM rspamd AS dkim
+
+ARG TRIXIE_PACKAGES_VERSION
+
+RUN apt-get update && apt-get install -y --no-install-recommends python3 openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY dkim/dkim.py dkim/cloudflare.py /usr/local/lib/dkim/
+
+ENV PYTHONDONTWRITEBYTECODE=1
+
+STOPSIGNAL SIGTERM
+
+CMD ["python3", "/usr/local/lib/dkim/dkim.py", "run"]
