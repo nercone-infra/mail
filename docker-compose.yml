@@ -65,7 +65,7 @@ services:
   postgres:
     <<: *conet
     container_name: mail-postgres
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     logging: *logging
     command:
@@ -93,7 +93,7 @@ services:
   schema:
     <<: *conet
     container_name: mail-schema
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: on-failure
     logging: *logging
     entrypoint: ["/bin/sh", "/usr/local/lib/schema/entrypoint.sh"]
