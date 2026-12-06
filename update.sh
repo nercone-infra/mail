@@ -10,9 +10,9 @@ git pull --ff-only
 echo
 echo "> Version Check"
 MAIN_HASH=$(curl -fsSL "http://deb.debian.org/debian/dists/trixie/Release" \
-    | awk '/^SHA256:/{in_sha=1; next} in_sha && / main\/binary-amd64\/Packages$/{print $1; exit}')
+    | awk '/^SHA256:/{in_sha=1; next} in_sha && !found && / main\/binary-amd64\/Packages$/{print $1; found=1}')
 SECURITY_HASH=$(curl -fsSL "https://security.debian.org/debian-security/dists/trixie-security/Release" \
-    | awk '/^SHA256:/{in_sha=1; next} in_sha && / main\/binary-amd64\/Packages$/{print $1; exit}')
+    | awk '/^SHA256:/{in_sha=1; next} in_sha && !found && / main\/binary-amd64\/Packages$/{print $1; found=1}')
 if [ -z "${MAIN_HASH}" ] || [ -z "${SECURITY_HASH}" ]; then
     echo "Failed to determine versions" >&2
     exit 1
